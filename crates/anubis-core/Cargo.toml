@@ -1,0 +1,12 @@
+[package]
+name = "anubis-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Pure #![no_std] bot-shield core for chaOS-anubis: HAProxy SPOE v2.0, policy evaluator, Ed25519/HMAC PoW, L2 replay ring, virtio-pmem hot feed, and HTTP/1.1 challenge engine"
+
+[dependencies]
+ed25519-dalek.workspace = true
+hmac.workspace = true
+sha2.workspace = true
+subtle.workspace = true

@@ -1,0 +1,22 @@
+{
+  "name": "chaos-anubis-01",
+  "cluster_id": 1,
+  "node_name": "pve01",
+  "vmid": 9905,
+  "boot_mode": "pvh_elf",
+  "cores": 1,
+  "memory_mib": 256,
+  "attach_net": true,
+  "net_bridge": "vmbr0",
+  "net_mtu": 1,
+  "attach_fabric_net": true,
+  "fabric_bridge": "vmbr3120",
+  "fabric_mtu": 9000,
+  "nvdimm_enabled": true,
+  "nvdimm_path": "/var/lib/chaos/nvdimm/vm-9905.img",
+  "nvdimm_size_mib": 4,
+  "nvdimm_readonly": false,
+  "kernel_cmdline": "ip=2001:db8:100::31/64 gw=2001:db8:100::1 spoe_port=9000 http_port=8930 cluster=10",
+  "storage_pool": "local-zfs",
+  "desired_state": "running"
+}

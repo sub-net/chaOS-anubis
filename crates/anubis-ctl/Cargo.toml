@@ -1,0 +1,10 @@
+[package]
+name = "anubis-ctl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Host control CLI & live QEMU IPv6 SPOE/HTTP proof harness for chaOS-anubis"
+
+[dependencies]
+anubis-core.workspace = true
+smoltcp = { workspace = true, features = ["std", "medium-ethernet", "proto-ipv6", "socket-tcp", "socket-icmp"] }

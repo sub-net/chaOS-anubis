@@ -1,0 +1,67 @@
+# HAProxy 3.x integration snippet for chaOS-anubis (shadow canary + enforcing modes)
+#
+# Supports both fail-open (default) and fail-closed (strict) gated backends while
+# avoiding full HTTP response proxying and external Redis/Valkey state stores.
+
+# ---------------------------------------------------------------------------
+# 1. Frontend hook (inside ft_https)
+# ---------------------------------------------------------------------------
+# Attach the SPOE filter:
+#
+#   filter spoe engine anubis config /etc/haproxy/spoe-anubis.conf
+#
+# Scope SPOE checks to your gated hostnames:
+#
+#   acl is_anubis_gated hdr(host),host_only -i example.com app.example.com
+#   acl is_anubis_strict hdr(host),host_only -i app.example.com
+#   acl is_anubis_internal path_beg /.anubis/
+#
+# Pre-compute boolean header flags (avoiding regex/comma pitfalls):
+#
+#   acl anubis_cf_hdr req.hdr(cf-ray) -m found
+#   acl anubis_cf_hdr req.hdr(cdn-loop) -m found
+#   acl anubis_cf_hdr req.hdr(cf-ew-via) -m found
+#   acl anubis_cf_hdr req.hdr(cf-visitor) -m found
+#   http-request set-var(txn.anubis_has_bearer) bool(true) if is_anubis_gated { req.hdr(authorization) -m beg "Bearer " }
+#   http-request set-var(txn.anubis_cf_hdr) bool(true) if is_anubis_gated anubis_cf_hdr
+#   http-request set-var(txn.anubis_cf_worker) bool(true) if is_anubis_gated { req.hdr(cf-worker) -m found }
+#   http-request set-var(txn.anubis_ff_ai) bool(true) if is_anubis_gated { req.hdr(x-firefox-ai) -m found }
+#   http-request send-spoe-group anubis anubis-check if is_anubis_gated
+#
+# --- Mode A: Shadow canary (log decisions without affecting traffic) ---
+#   http-request set-var-fmt(txn.anubis_shadow) "%[var(txn.anubis.action)]:%[var(txn.anubis.rule)]:%[var(txn.anubis.weight)]" if is_anubis_gated { var(txn.anubis.action) -m found }
+#   http-request set-var-fmt(txn.anubis_shadow) "err:%[var(txn.anubis.error)]" if is_anubis_gated { var(txn.anubis.error) -m found }
+#
+# --- Mode B: Enforcing mode ---
+#   use_backend bk_chaos_anubis_http if is_anubis_internal is_anubis_gated
+#   http-request deny deny_status 503 hdr Retry-After 10 if is_anubis_strict { var(txn.anubis.error) -m found }
+#   http-request deny deny_status 403 if is_anubis_gated { var(txn.anubis.action) -m int eq 2 }
+#   use_backend bk_chaos_anubis_http if is_anubis_gated { var(txn.anubis.action) -m int eq 1 }
+#   # ALLOW (0) or fail-open SPOE error falls straight through to your origin backend!
+
+# ---------------------------------------------------------------------------
+# 2. Backends (3-node HA fleet over IPv6; local node primary, peers backup)
+# ---------------------------------------------------------------------------
+backend bk_chaos_anubis_spoe
+    mode tcp
+    balance roundrobin
+    timeout connect 500ms
+    timeout server  30s
+    option spop-check
+    server chaos-anubis-01 [2001:db8:100::31]:9000 check inter 3s fall 2 rise 2
+    server chaos-anubis-02 [2001:db8:100::32]:9000 check inter 3s fall 2 rise 2 backup
+    server chaos-anubis-03 [2001:db8:100::33]:9000 check inter 3s fall 2 rise 2 backup
+
+backend bk_chaos_anubis_http
+    mode http
+    balance roundrobin
+    timeout connect 1s
+    timeout server  5s
+    http-request set-header X-Real-IP %[src]
+    http-request set-header X-Tls-Sni-Name %[ssl_fc_sni]
+    option httpchk
+    http-check send meth GET uri /robots.txt ver HTTP/1.1 hdr Host example.com hdr X-Real-IP ::1
+    http-check expect status 200
+    server chaos-anubis-01 [2001:db8:100::31]:8930 check inter 3s fall 2 rise 2
+    server chaos-anubis-02 [2001:db8:100::32]:8930 check inter 3s fall 2 rise 2 backup
+    server chaos-anubis-03 [2001:db8:100::33]:8930 check inter 3s fall 2 rise 2 backup

@@ -1,0 +1,32 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/anubis-core",
+    "crates/unikernel",
+    "crates/anubis-ctl",
+]
+# `unikernel` targets `x86_64-unknown-none` (PVH ELF) and is built explicitly.
+default-members = [
+    "crates/anubis-core",
+    "crates/anubis-ctl",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+anubis-core = { path = "crates/anubis-core" }
+chaos = { git = "https://github.com/sub-net/chaOS", default-features = false, features = ["serial", "acpi", "alloc", "time", "rng", "idt", "nvdimm", "pci", "dma", "ipv6", "l2-fabric", "virtio-pmem"] }
+ed25519-dalek = { version = "2.1", default-features = false }
+hmac = { version = "0.12", default-features = false }
+sha2 = { version = "0.10", default-features = false }
+smoltcp = { version = "0.13", default-features = false }
+subtle = { version = "2.6", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = "symbols"

@@ -1,0 +1,18 @@
+[package]
+name = "chaos-anubis"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "chaOS Ring-0 PVH unikernel anti-bot gate: HAProxy SPOE v2.0 + stateless Ed25519/HMAC PoW + VLAN 3120 0x88B5 replay sync + virtio-pmem hot policy feed"
+
+[[bin]]
+name = "BOOTX64"
+path = "src/main.rs"
+
+[features]
+default = ["pvh"]
+pvh = ["chaos/pvh"]
+
+[dependencies]
+anubis-core.workspace = true
+chaos.workspace = true

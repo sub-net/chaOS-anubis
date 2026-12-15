@@ -1,0 +1,75 @@
+name: CI and Release Artifacts
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test-package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable + PVH bare-metal and static musl targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: x86_64-unknown-none,x86_64-unknown-linux-musl
+
+      - name: Install QEMU and musl-tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 musl-tools
+
+      - name: Format, clippy, and unit tests
+        run: |
+          cargo fmt --all --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+
+      - name: Run live single-VM QEMU PVH proof (SPOE v2.0 + PoW + Ed25519 cookie + replay block + virtio-pmem hot reload)
+        run: ./scripts/qemu-anubis-proof.sh
+
+      - name: Run live Dual-VM QEMU PVH proof (cross-node cookie + raw L2 0x88B5 replay sync)
+        run: ./scripts/qemu-anubis-l2-proof.sh
+
+      - name: Build release PVH ELF and static anubis-ctl
+        run: |
+          mkdir -p dist
+          PVH_LD="$(cargo metadata --locked --format-version 1 | python3 -c 'import sys,json,os; pkgs=json.load(sys.stdin)["packages"]; p=[x["manifest_path"] for x in pkgs if x["name"]=="chaos"][0]; print(os.path.join(os.path.dirname(p),"pvh.ld"))')"
+          RUSTC_WRAPPER="" RUSTFLAGS="-C link-arg=-T${PVH_LD} -C relocation-model=static -C llvm-args=-align-all-functions=5" \
+            cargo build --release --locked -p chaos-anubis \
+              --target x86_64-unknown-none --no-default-features --features pvh
+          cargo build --release --locked -p anubis-ctl --target x86_64-unknown-linux-musl
+          TARGET_DIR="$(cargo metadata --format-version 1 --no-deps | python3 -c 'import sys,json; print(json.load(sys.stdin)["target_directory"])')"
+          cp "$TARGET_DIR/x86_64-unknown-none/release/BOOTX64" dist/chaos-anubis-pvh.elf
+          cp "$TARGET_DIR/x86_64-unknown-linux-musl/release/anubis-ctl" dist/anubis-ctl-linux-x86_64
+          (cd dist && sha256sum chaos-anubis-pvh.elf anubis-ctl-linux-x86_64 > SHA256SUMS)
+          ls -lh dist/
+          cat dist/SHA256SUMS
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: chaOS-anubis-${{ github.sha }}
+          path: dist/
+
+      - name: Publish GitHub Release on tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --title "chaOS-anubis $GITHUB_REF_NAME" \
+            --generate-notes
