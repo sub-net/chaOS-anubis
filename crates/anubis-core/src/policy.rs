@@ -4,7 +4,7 @@
 //! - Loopback + operator-configured `virtio-pmem`/NVDIMM trusted allowlist
 //! - Operator-configured `virtio-pmem`/NVDIMM deny CIDR blocklist (zero-restart reload)
 //! - Pathological bots (empty User-Agent, domain fronting, headless browsers, known AI scrapers)
-//! - Common web routes (`/.well-known/*`, `/favicon.*`, `/robots.txt`, `/sitemap.xml`)
+//! - Common web routes (`/.well-known/*`, `/favicon.*`, `/robots.txt`)
 //! - Optional Bearer-authenticated `/api/` pass-through and Kroki GET render hosts
 //! - Suspicion weight rules and tiered PoW / metarefresh thresholds (`0..30+`)
 
@@ -352,13 +352,6 @@ pub fn evaluate_policy(req: &RequestMeta<'_>, dynamic: &DynamicPolicy) -> Decisi
         return Decision {
             action: Action::Allow,
             rule: "robots-txt",
-            weight: 0,
-        };
-    }
-    if path_clean == "/sitemap.xml" {
-        return Decision {
-            action: Action::Allow,
-            rule: "sitemap",
             weight: 0,
         };
     }

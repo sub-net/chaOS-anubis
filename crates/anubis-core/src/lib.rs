@@ -581,6 +581,14 @@ mod tests {
             }
         );
 
+        // /sitemap.xml is gated for unverified clients (verified crawlers bypass in HAProxy)
+        let mut r = base;
+        r.path = "/sitemap.xml";
+        assert!(matches!(
+            evaluate_policy(&r, &dyn_pol).action,
+            Action::Challenge { .. }
+        ));
+
         // Custom cmdline difficulty override
         let cfg = parse_cmdline("difficulty=5 cluster=10");
         assert_eq!(cfg.difficulty, 5);
