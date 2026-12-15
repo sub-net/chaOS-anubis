@@ -2,6 +2,8 @@
 
 Ring-0 `#![no_std]` Rust PVH unikernel anti-bot proof-of-work gate built on [chaOS](https://github.com/sub-net/chaOS), designed to sit behind HAProxy via SPOP v2.0 (SPOE) with zero Linux kernel, zero libc, and zero external Redis/Valkey cluster.
 
+![chaOS-anubis Architecture](docs/architecture.svg)
+
 - **Binary and boot time:** ~909 KiB release `x86_64-unknown-none` PVH ELF (`-kernel chaos-anubis-pvh.elf`), ~13–17 ms cold KVM boot, ~3.8 MiB fixed Ring-0 heap, <2% vCPU under live edge traffic (MSI-X RX IRQ idle).
 - **Split HAProxy SPOE + HTTP architecture:** HAProxy sends ~200 B of request metadata to port `9000` over IPv6 (`~0.14 ms` measured RTT) and gets `ALLOW` (`0`), `CHALLENGE` (`1`), or `DENY` (`2`). Allowed traffic flows straight from HAProxy to your origin backend — no response body proxying, no WebSocket/SSE buffering, and no HTTP smuggling surface inside the unikernel.
 - **Challenge and verification listener (`:8930`):** HAProxy routes only `CHALLENGE` hits and `/.anubis/*` to the embedded HTTP/1.1 engine, which serves a zero-dependency WebCrypto SHA-256 PoW solver (`fast`) or `<meta http-equiv="refresh">` (`metarefresh`), verifies solutions at `/.anubis/verify`, sets a stateless Ed25519 pass cookie (`anubis-chaos-auth`), and exposes `/robots.txt`, `/healthz`, `/metrics` (Prometheus), and `/.anubis/honeypot/*`.
@@ -134,6 +136,7 @@ Exported Prometheus metrics include `chaos_anubis_spoe_requests_total{action="al
 | `scripts/qemu-anubis-proof.sh` | Single-VM live QEMU KVM PVH proof |
 | `scripts/qemu-anubis-l2-proof.sh` | Dual-VM raw L2 (`0x88B5`) live QEMU KVM PVH proof |
 | `deploy/` | HAProxy `spoe-anubis.conf`, HAProxy shadow/enforcing config snippet, example `chaos-control` manifest |
+| `docs/` | Sub-Net dark-mode D2 architecture diagram (`architecture.d2` + `architecture.svg`) |
 
 ## Acknowledgements
 
