@@ -502,13 +502,13 @@ fn write_frame(frame_type: u8, stream_id: u64, frame_id: u64, payload: &[u8], ou
 }
 
 pub fn encode_agent_hello(max_frame_size: u32, out: &mut Vec<u8>) {
-    let mut payload = Vec::with_capacity(64);
+    let mut payload = Vec::with_capacity(80);
     encode_string("version", &mut payload);
     encode_typed_data(&TypedData::String(String::from(SPOP_VERSION)), &mut payload);
     encode_string("max-frame-size", &mut payload);
     encode_typed_data(&TypedData::Uint32(max_frame_size), &mut payload);
     encode_string("capabilities", &mut payload);
-    encode_typed_data(&TypedData::String(String::new()), &mut payload);
+    encode_typed_data(&TypedData::String(String::from("pipelining")), &mut payload);
     write_frame(FRAME_TYPE_AGENT_HELLO, 0, 0, &payload, out);
 }
 

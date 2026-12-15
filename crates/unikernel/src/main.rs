@@ -40,10 +40,10 @@ use chaos::ipv6::smoltcp::socket::tcp::{self, State as TcpState};
 use chaos::ipv6::smoltcp::wire::{IpAddress, Ipv6Address};
 use chaos::{BootContext, Module, kprintln};
 
-const SPOE_CONNS: usize = 16;
-const HTTP_CONNS: usize = 16;
+const SPOE_CONNS: usize = 64;
+const HTTP_CONNS: usize = 64;
 const TOTAL_CONNS: usize = SPOE_CONNS + HTTP_CONNS;
-const TCP_BUF_SIZE: usize = 32 * 1024;
+const TCP_BUF_SIZE: usize = 16 * 1024;
 const MAX_RX_STAGING: usize = 64 * 1024;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -196,8 +196,8 @@ impl Module for ChaosAnubisModule {
                 kind,
                 port,
                 handle,
-                rx_buf: Vec::with_capacity(4096),
-                tx_buf: Vec::with_capacity(4096),
+                rx_buf: Vec::with_capacity(2048),
+                tx_buf: Vec::with_capacity(2048),
                 tx_off: 0,
                 closing: false,
             });
