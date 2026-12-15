@@ -700,6 +700,38 @@ mod tests {
         // L2 replay wire roundtrip
         let wire = encode_replay_add(tok.nonce, tok.expires_at);
         assert_eq!(decode_replay_add(&wire), Some((tok.nonce, tok.expires_at)));
+
+        // Embedded mascot WebP endpoints
+        for sprite in [
+            "/.anubis/mascot-check.webp",
+            "/.anubis/mascot-ok.webp",
+            "/.anubis/mascot-deny.webp",
+        ] {
+            let sreq = alloc::format!("GET {sprite} HTTP/1.1\r\nHost: example.com\r\n\r\n");
+            let HttpParseStatus::Complete(parsed) = parse_http_request(sreq.as_bytes()) else {
+                panic!("parse sprite req");
+            };
+            let mut sresp = Vec::new();
+            handle_http_request(
+                &parsed,
+                ip,
+                &keys,
+                &DynamicPolicy::default(),
+                &mut replay,
+                &mut metrics,
+                &info,
+                [1u8; 16],
+                300,
+                3600,
+                &mut sresp,
+            );
+            let hdr_end = sresp.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+            let head = core::str::from_utf8(&sresp[..hdr_end]).unwrap();
+            assert!(head.starts_with("HTTP/1.1 200 OK"));
+            assert!(head.contains("Content-Type: image/webp"));
+            let body = &sresp[hdr_end + 4..];
+            assert!(body.starts_with(b"RIFF") && &body[8..12] == b"WEBP");
+        }
     }
 
     #[test]

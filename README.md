@@ -136,7 +136,7 @@ Exported Prometheus metrics include `chaos_anubis_spoe_requests_total{action="al
 | `scripts/qemu-anubis-proof.sh` | Single-VM live QEMU KVM PVH proof |
 | `scripts/qemu-anubis-l2-proof.sh` | Dual-VM raw L2 (`0x88B5`) live QEMU KVM PVH proof |
 | `deploy/` | HAProxy `spoe-anubis.conf`, HAProxy shadow/enforcing config snippet, example `chaos-control` manifest |
-| `docs/` | Sub-Net dark-mode D2 architecture diagram (`architecture.d2` + `architecture.svg`) |
+| `docs/` | Sub-Net D2 architecture diagram (`architecture.d2` + `architecture.svg`) |
 
 ## Acknowledgements
 

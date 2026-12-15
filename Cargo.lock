@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "anubis-core"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "ed25519-dalek",
  "hmac",
@@ -14,7 +14,7 @@ dependencies = [
 
 [[package]]
 name = "anubis-ctl"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "anubis-core",
  "smoltcp",
@@ -62,7 +62,7 @@ dependencies = [
 
 [[package]]
 name = "chaos-anubis"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "anubis-core",
  "chaos",

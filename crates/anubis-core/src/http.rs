@@ -25,6 +25,10 @@ use crate::replay::ReplayRing;
 pub const DEFAULT_CHALLENGE_TTL_SEC: u64 = 300;
 pub const DEFAULT_COOKIE_TTL_SEC: u64 = 7 * 24 * 3600;
 
+const MASCOT_CHECK_WEBP: &[u8] = include_bytes!("../assets/mascot-check.webp");
+const MASCOT_OK_WEBP: &[u8] = include_bytes!("../assets/mascot-ok.webp");
+const MASCOT_DENY_WEBP: &[u8] = include_bytes!("../assets/mascot-deny.webp");
+
 #[derive(Debug, Default, Clone)]
 pub struct Metrics {
     pub spoe_allow_total: u64,
@@ -77,6 +81,7 @@ pub struct HttpRequest<'a> {
     pub has_cf_headers: bool,
     pub has_cf_worker: bool,
     pub has_firefox_ai: bool,
+    pub accepts_html: bool,
     pub consumed: usize,
 }
 
@@ -119,6 +124,7 @@ pub fn parse_http_request<'a>(buf: &'a [u8]) -> HttpParseStatus<HttpRequest<'a>>
     let mut has_cf_headers = false;
     let mut has_cf_worker = false;
     let mut has_firefox_ai = false;
+    let mut accepts_html = false;
 
     for line in lines {
         let Some((name, val)) = line.split_once(':') else {
@@ -151,6 +157,8 @@ pub fn parse_http_request<'a>(buf: &'a [u8]) -> HttpParseStatus<HttpRequest<'a>>
             has_cf_headers = true;
         } else if name.eq_ignore_ascii_case("x-firefox-ai") {
             has_firefox_ai = true;
+        } else if name.eq_ignore_ascii_case("accept") && val.contains("text/html") {
+            accepts_html = true;
         }
     }
 
@@ -167,6 +175,7 @@ pub fn parse_http_request<'a>(buf: &'a [u8]) -> HttpParseStatus<HttpRequest<'a>>
         has_cf_headers,
         has_cf_worker,
         has_firefox_ai,
+        accepts_html,
         consumed,
     })
 }
@@ -237,6 +246,39 @@ pub fn handle_http_request(
         return HttpSideEffect::None;
     }
 
+    if path == "/.anubis/mascot-check.webp" {
+        write_response(
+            out,
+            "200 OK",
+            "image/webp",
+            &[("Cache-Control", "public, max-age=86400, immutable")],
+            MASCOT_CHECK_WEBP,
+        );
+        return HttpSideEffect::None;
+    }
+
+    if path == "/.anubis/mascot-ok.webp" {
+        write_response(
+            out,
+            "200 OK",
+            "image/webp",
+            &[("Cache-Control", "public, max-age=86400, immutable")],
+            MASCOT_OK_WEBP,
+        );
+        return HttpSideEffect::None;
+    }
+
+    if path == "/.anubis/mascot-deny.webp" {
+        write_response(
+            out,
+            "200 OK",
+            "image/webp",
+            &[("Cache-Control", "public, max-age=86400, immutable")],
+            MASCOT_DENY_WEBP,
+        );
+        return HttpSideEffect::None;
+    }
+
     if path.starts_with("/.anubis/honeypot") {
         metrics.honeypot_hits_total = metrics.honeypot_hits_total.saturating_add(1);
         write_response(
@@ -298,16 +340,30 @@ pub fn handle_http_request(
     let decision = evaluate_policy(&meta, dynamic);
     let (algo, difficulty) = match decision.action {
         Action::Deny => {
-            write_response(
-                out,
-                "403 Forbidden",
-                "text/plain; charset=utf-8",
-                &[
-                    ("Cache-Control", "no-store"),
-                    ("X-Anubis-Rule", decision.rule),
-                ],
-                b"Access denied by chaOS-anubis policy.\n",
-            );
+            if req.accepts_html {
+                let html = render_deny_html(decision.rule);
+                write_response(
+                    out,
+                    "403 Forbidden",
+                    "text/html; charset=utf-8",
+                    &[
+                        ("Cache-Control", "no-store"),
+                        ("X-Anubis-Rule", decision.rule),
+                    ],
+                    html.as_bytes(),
+                );
+            } else {
+                write_response(
+                    out,
+                    "403 Forbidden",
+                    "text/plain; charset=utf-8",
+                    &[
+                        ("Cache-Control", "no-store"),
+                        ("X-Anubis-Rule", decision.rule),
+                    ],
+                    b"Access denied by chaOS-anubis policy.\n",
+                );
+            }
             return HttpSideEffect::None;
         }
         Action::Challenge { algo, difficulty } => (algo, difficulty),
@@ -532,6 +588,60 @@ chaos_anubis_heap_used_bytes {}\n",
     )
 }
 
+const CARD_CSS: &str = "\
+*{box-sizing:border-box;margin:0;padding:0}\
+body{min-height:100vh;background:#151C24;\
+background-image:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='48' viewBox='0 0 56 48'%3E%3Cpolygon points='28,2 52,14 52,34 28,46 4,34 4,14' fill='none' stroke='%2327AE60' stroke-opacity='0.06' stroke-width='1'/%3E%3C/svg%3E\");\
+background-size:56px 48px;color:#ECF0F1;font:15px/1.5 system-ui,-apple-system,sans-serif;\
+display:grid;place-items:center;padding:20px}\
+.card{width:100%;max-width:440px;background:#1E2A36;border:1px solid #2D3A4A;\
+border-top:3px solid #27AE60;box-shadow:8px 8px 0 #0B1016;overflow:hidden}\
+.card.deny{border-top-color:#EF4444}\
+.top{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;\
+border-bottom:1px solid #2D3A4A;background:rgba(21,28,36,.55)}\
+.kicker{display:inline-flex;align-items:center;gap:8px;font:700 12px/1 ui-monospace,monospace;\
+letter-spacing:.04em;color:#27AE60}\
+.card.deny .kicker{color:#EF4444}\
+.caps{text-transform:uppercase;letter-spacing:.12em;font-size:11px}\
+.dot{width:8px;height:8px;background:currentColor;\
+clip-path:polygon(25% 0%,75% 0%,100% 50%,75% 100%,25% 100%,0% 50%);display:inline-block}\
+.badge{font:600 11px/1 ui-monospace,monospace;color:#95A5A6;background:#151C24;\
+border:1px solid #2D3A4A;padding:4px 8px}\
+.stage{display:flex;justify-content:center;align-items:flex-end;padding:16px 16px 0;\
+background:radial-gradient(circle at 50% 62%,rgba(39,174,96,.14),transparent 65%),#151C24;\
+border-bottom:1px solid #2D3A4A;height:218px;overflow:hidden}\
+.card.deny .stage{background:radial-gradient(circle at 50% 62%,rgba(239,68,68,.14),transparent 65%),#151C24}\
+.stage img{height:202px;width:auto;display:block;filter:drop-shadow(0 6px 12px rgba(0,0,0,.45))}\
+.body{padding:20px 22px 18px}\
+h1{font-size:1.25rem;font-weight:700;letter-spacing:-.01em;margin-bottom:6px}\
+.st{color:#C7D4E0;font-size:.92rem;margin-bottom:14px}\
+.trk{width:100%;height:6px;background:#151C24;border:1px solid #2D3A4A;overflow:hidden;margin-bottom:10px}\
+.bar{height:100%;width:12%;background:#27AE60;transition:width .15s ease}\
+.card.deny .bar{width:100%;background:#EF4444}\
+.meta{display:flex;justify-content:space-between;font:500 11.5px/1.3 ui-monospace,monospace;color:#95A5A6}\
+.foot{display:flex;justify-content:space-between;align-items:center;padding:10px 22px;\
+border-top:1px solid #2D3A4A;background:rgba(21,28,36,.4);font:500 11px/1 ui-monospace,monospace;color:#95A5A6}\
+.foot strong{color:#ECF0F1;font-weight:600}\
+a{color:#27AE60}";
+
+fn render_deny_html(rule: &str) -> String {
+    format!(
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
+<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
+<title>Access Denied — chaOS-anubis</title><style>{CARD_CSS}</style></head>\
+<body><main class=\"card deny\"><div class=\"top\">\
+<span class=\"kicker\"><span class=\"dot\"></span>chaOS-anubis · <span class=\"caps\">Access Denied</span></span>\
+<span class=\"badge\">403 · POLICY</span></div>\
+<div class=\"stage\"><img src=\"/.anubis/mascot-deny.webp\" alt=\"chaOS-anubis\"></div>\
+<div class=\"body\"><h1>Request rejected</h1>\
+<p class=\"st\">Blocked by edge anti-bot policy (rule: {rule}).</p>\
+<div class=\"trk\"><div class=\"bar\"></div></div>\
+<div class=\"meta\"><span>HTTP 403 Forbidden</span><span>{rule}</span></div></div>\
+<div class=\"foot\"><span>Protected by <strong>chaOS-anubis</strong></span><span>Proof of Work</span></div>\
+</main></body></html>\n"
+    )
+}
+
 fn render_challenge_html(token: &str, algo: ChallengeAlgo, difficulty: u8, redir: &str) -> String {
     let redir_enc = percent_encode(redir);
     let verify_url = format!("/.anubis/verify?token={token}&redir={redir_enc}");
@@ -540,32 +650,50 @@ fn render_challenge_html(token: &str, algo: ChallengeAlgo, difficulty: u8, redir
             "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
 <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
 <meta http-equiv=\"refresh\" content=\"{difficulty};url={verify_url}\">\
-<title>Checking browser — chaOS-anubis</title>\
-<style>body{{margin:0;background:#151C24;color:#ECF0F1;font:16px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh}}\
-.card{{background:#1E2A36;border:1px solid #2C3E50;border-top:3px solid #27AE60;padding:2rem;max-width:440px;width:90%}}\
-a{{color:#27AE60}}</style></head>\
-<body><main class=\"card\"><h1>Checking your browser</h1>\
-<p>Redirecting automatically in {difficulty}s. If not redirected, <a href=\"{verify_url}\">continue</a>.</p>\
+<title>Checking browser — chaOS-anubis</title><style>{CARD_CSS}</style></head>\
+<body><main class=\"card\"><div class=\"top\">\
+<span class=\"kicker\"><span class=\"dot\"></span>chaOS-anubis</span>\
+<span class=\"badge\">CHECK</span></div>\
+<div class=\"stage\"><img src=\"/.anubis/mascot-check.webp\" alt=\"chaOS-anubis\"></div>\
+<div class=\"body\"><h1>Checking your browser</h1>\
+<p class=\"st\">Redirecting automatically in {difficulty}s. If not redirected, <a href=\"{verify_url}\">continue</a>.</p>\
+<div class=\"trk\"><div class=\"bar\" style=\"width:60%\"></div></div>\
+<div class=\"meta\"><span>Automatic redirect</span><span>{difficulty}s</span></div></div>\
+<div class=\"foot\"><span>Protected by <strong>chaOS-anubis</strong></span><span>Proof of Work</span></div>\
 <a href=\"/.anubis/honeypot/trap\" style=\"display:none\" aria-hidden=\"true\" tabindex=\"-1\">.</a>\
 </main></body></html>\n"
         ),
         ChallengeAlgo::Fast => format!(
             "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
 <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
-<title>Proof of Work — chaOS-anubis</title>\
-<style>body{{margin:0;background:#151C24;color:#ECF0F1;font:16px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh}}\
-.card{{background:#1E2A36;border:1px solid #2C3E50;border-top:3px solid #27AE60;padding:2rem;max-width:440px;width:90%}}\
-.muted{{color:#95A5A6;font-size:.9rem}}</style></head>\
-<body><main class=\"card\"><h1>Making sure you are not a bot</h1>\
-<p id=\"st\">Computing SHA-256 challenge (difficulty {difficulty})...</p>\
-<p class=\"muted\">Powered by chaOS-anubis Ring-0 Rust.</p>\
+<link rel=\"preload\" as=\"image\" href=\"/.anubis/mascot-ok.webp\">\
+<title>Checking browser — chaOS-anubis</title><style>{CARD_CSS}</style></head>\
+<body><main class=\"card\"><div class=\"top\">\
+<span class=\"kicker\"><span class=\"dot\"></span><span id=\"kk\">chaOS-anubis</span></span>\
+<span class=\"badge\" id=\"bg\">DIFF {difficulty}</span></div>\
+<div class=\"stage\"><img id=\"ms\" src=\"/.anubis/mascot-check.webp\" alt=\"chaOS-anubis\"></div>\
+<div class=\"body\"><h1 id=\"hd\">Making sure you are not a bot</h1>\
+<p class=\"st\" id=\"st\">Computing SHA-256 proof of work (difficulty {difficulty})…</p>\
+<div class=\"trk\"><div class=\"bar\" id=\"br\"></div></div>\
+<div class=\"meta\"><span id=\"nc\">Starting…</span><span id=\"tm\"></span></div></div>\
+<div class=\"foot\"><span>Protected by <strong>chaOS-anubis</strong></span><span>Proof of Work</span></div>\
 <a href=\"/.anubis/honeypot/trap\" style=\"display:none\" aria-hidden=\"true\" tabindex=\"-1\">.</a>\
 </main><script>(async()=>{{const t={token:?},d={difficulty},r={redir_enc:?},enc=new TextEncoder();\
-const fb=Math.floor(d/2),od=d%2,st=document.getElementById('st'),B=64;\
+const fb=Math.floor(d/2),od=d%2,B=64,exp=Math.pow(16,d),t0=performance.now();\
+const br=document.getElementById('br'),nc=document.getElementById('nc'),tm=document.getElementById('tm');\
 const chk=buf=>{{const b=new Uint8Array(buf);for(let i=0;i<fb;i++)if(b[i]!==0)return false;return !(od&&(b[fb]&0xf0));}};\
 for(let n=0;;n+=B){{const p=new Array(B);for(let j=0;j<B;j++)p[j]=crypto.subtle.digest('SHA-256',enc.encode(t+':'+(n+j)));\
-const res=await Promise.all(p);for(let j=0;j<B;j++)if(chk(res[j])){{location.replace('/.anubis/verify?token='+t+'&nonce='+(n+j)+'&redir='+r);return;}}\
-if((n&4095)===0)st.textContent='Checked '+n+' nonces...';}}}})();</script></body></html>\n"
+const res=await Promise.all(p);for(let j=0;j<B;j++)if(chk(res[j])){{\
+const ms=Math.round(performance.now()-t0);\
+document.getElementById('ms').src='/.anubis/mascot-ok.webp';\
+document.getElementById('kk').innerHTML='chaOS-anubis · <span class=\"caps\">Verified</span>';\
+document.getElementById('bg').textContent='PASS';\
+document.getElementById('hd').textContent='Verification complete';\
+document.getElementById('st').textContent='Proof accepted. Redirecting now…';\
+br.style.width='100%';nc.textContent='Solved nonce #'+(n+j).toLocaleString();tm.textContent=ms+' ms';\
+setTimeout(()=>location.replace('/.anubis/verify?token='+t+'&nonce='+(n+j)+'&redir='+r),140);return;}}\
+if((n&4095)===0){{br.style.width=Math.min(94,Math.max(10,Math.round(n/exp*72)))+'%';\
+nc.textContent='Checked '+n.toLocaleString()+' nonces';tm.textContent=((performance.now()-t0)/1000).toFixed(1)+' s';}}}})();</script></body></html>\n"
         ),
     }
 }

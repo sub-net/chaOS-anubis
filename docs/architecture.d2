@@ -1,200 +1,96 @@
-# chaOS-anubis — Ring-0 Rust PVH Unikernel Anti-Bot Edge Architecture (v0.1.4)
-# Designed for crisp 1:1 readability inside GitHub's ~900px README column and X/Twitter posts.
-# Regenerate via D2:
-#   d2 --layout=elk docs/architecture.d2 docs/architecture.svg
-
-vars: {
-  d2-config: {
-    pad: 24
-  }
-}
+# chaOS-anubis — Ring-0 Rust PVH Unikernel Edge Anti-Bot Architecture (Public)
+# Rendered via Sub-Net _style.d2 + Kroki (d2/svg?layout=elk)
 
 style: {
-  fill: "#151C24"
+  fill: "#FFFFFF"
 }
 
-direction: down
+direction: right
+grid-gap: 24
 
-classes: {
-  tier-host: {
-    style: {
-      fill: "#1E2A36"
-      stroke: "#52718F"
-      stroke-width: 2
-      font-size: 22
-      font-color: "#ECF2F8"
-      bold: true
-      border-radius: 10
-    }
-  }
-  tier-chaos: {
-    style: {
-      fill: "#132920"
-      stroke: "#2ECC71"
-      stroke-width: 3
-      font-size: 22
-      font-color: "#58D68D"
-      bold: true
-      border-radius: 10
-    }
-  }
-  tier-sync: {
-    style: {
-      fill: "#172536"
-      stroke: "#5DADE2"
-      stroke-width: 2
-      font-size: 22
-      font-color: "#85C1E9"
-      bold: true
-      border-radius: 10
-    }
-  }
-  card: {
-    style: {
-      fill: "#263647"
-      stroke: "#52718F"
-      stroke-width: 2
-      font-size: 19
-      font-color: "#FFFFFF"
-      border-radius: 8
-    }
-  }
-  card-green: {
-    style: {
-      fill: "#1B3F2E"
-      stroke: "#2ECC71"
-      stroke-width: 2
-      font-size: 19
-      font-color: "#F2FBF6"
-      border-radius: 8
-    }
-  }
-  card-dark: {
-    style: {
-      fill: "#151C24"
-      stroke: "#27AE60"
-      stroke-width: 2
-      font-size: 19
-      font-color: "#FFFFFF"
-      border-radius: 8
-    }
-  }
-  card-blue: {
-    style: {
-      fill: "#1E354D"
-      stroke: "#5DADE2"
-      stroke-width: 2
-      font-size: 19
-      font-color: "#F4FAFF"
-      border-radius: 8
-    }
-  }
-  card-red: {
-    style: {
-      fill: "#33191D"
-      stroke: "#EF4444"
-      stroke-width: 2
-      font-size: 19
-      font-color: "#FDEDEC"
-      border-radius: 8
-    }
-  }
-  edge-flow: {
-    style: {
-      stroke: "#2ECC71"
-      stroke-width: 3
-      font-size: 19
-      font-color: "#A9DFBF"
-      bold: true
-      italic: false
-    }
-  }
+# ---------- COLUMN 1: EXTERNAL TRAFFIC ----------
+clients: "Browsers & Verified SEO\nHTTPS / H3 · Gated Hosts\nSearch Engine Crawlers" {
+  class: ext
 }
 
-# ---------- TIER 1: PUBLIC EDGE (HAPROXY 3.x) ----------
-edge: "1. Public Edge · HAProxy 3.x  (TLS · HTTP/3 · SPOP v2.0)" {
-  class: tier-host
-  grid-columns: 3
-  grid-gap: 16
-
-  traffic: "Incoming HTTPS Traffic\nBrowsers · Verified Crawlers\nAI Scrapers & Proxy Farms" {
-    class: card
-    width: 344
-  }
-  spoe: "HAProxy SPOE Filter (~0.14 ms)\nreq.fhdr(ua / cookie / sec-ch-ua)\nVerified Crawler & /robots Bypass" {
-    class: card-dark
-    width: 344
-  }
-  direct: "Zero Body Proxying\nAllowed Traffic -> Origin Direct\nNo WS/SSE Buffer · No Smuggling" {
-    class: card-green
-    width: 344
-  }
+bots: "AI & Proxy Botnets\nEOL <125 · Scrapers\nSpoofed Sec-Ch-Ua" {
+  class: card-risk
 }
 
-# ---------- TIER 2: CHAOS-ANUBIS RING-0 UNIKERNEL (HERO) ----------
-vm: "2. chaOS-anubis Ring-0 PVH Unikernels  (Zero Linux · Zero libc · Zero Valkey/Redis)" {
-  class: tier-chaos
-  grid-columns: 3
-  grid-gap: 16
-
-  boot: "BOOTX64 PVH (909 KiB · ~12 ms)\n#![no_std] Rust · 6.1 MiB Heap\nMSI-X RX IRQ Idle (<2% vCPU)" {
-    class: card-dark
-    width: 344
-  }
-  policy: "SPOP v2.0 (:9000) & Policy\nStateless Ed25519 Pass Cookies\nEOL <125 · Sec-Ch-Ua · AI Deny" {
-    class: card-green
-    width: 344
-  }
-  pow: "HTTP/1.1 PoW Engine (:8930)\nHMAC-SHA256 · 64x WebCrypto\n/healthz · /metrics · Honeypot" {
-    class: card-green
-    width: 344
-  }
-}
-
-# ---------- TIER 3: MULTI-NODE L2 SYNC & HOT PMEM FEED ----------
-sync: "3. Stateless Multi-Node Sync & Zero-Restart Hot Policy Feed" {
-  class: tier-sync
-  grid-columns: 2
+# ---------- COLUMN 2: PUBLIC EDGE (HAPROXY 3.x) ----------
+edge: "Edge · HAProxy 3.x" {
+  class: sub-prod
+  grid-columns: 1
   grid-gap: 18
 
-  l2: "Raw Layer-2 Ethernet Fabric (0x88B5)\nZero-IP Dedicated VLAN · MTU 9000\n65,536-Slot Solved-Nonce Replay Ring" {
-    class: card-blue
-    width: 524
+  haproxy: "HAProxy 3.x (SPOE)\nSPOP ~0.14 ms · 0 Proxy\nOptional Fail-Closed 503" {
+    class: svc
+    icon: ${ic}/haproxy.svg
   }
-  pmem: "Lock-Free ANUBPM01 NVDIMM / virtio-pmem\nDouble-Buffered Shared Image (share=on)\n<10 ns Acquire · Hot CIDR & Key Reload" {
-    class: card-blue
-    width: 524
-  }
-}
-
-# ---------- TIER 4: ROUTING OUTCOMES ----------
-outcomes: "4. Edge Routing Outcomes  (Optional Fail-Closed 503 Strict Mode)" {
-  class: tier-host
-  grid-columns: 3
-  grid-gap: 16
-
-  allow: "ALLOW  (action = 0)\nEd25519 Cookie / Trusted CIDR\n-> Straight to Origin Backend" {
-    class: card-green
-    width: 344
-  }
-  challenge: "CHALLENGE  (action = 1)\nBrowser -> Batched SHA-256 PoW\nSolve -> 7-Day Ed25519 Cookie" {
-    class: card
-    width: 344
-  }
-  tarpit: "DENY & extreme-suspicion\nAI Bots · EOL <125 · Bad CH-UA\n-> iocaine Tarpit Maze / 403" {
-    class: card-red
-    width: 344
+  bypass: "Fast Bypasses\nVerified SEO · /robots.txt\nBearer /api & Embeds" {
+    class: svc-sm
+    icon: ${az}/10062-icon-service-load-balancers.svg
   }
 }
 
-edge <-> vm: "  IPv6 SPOP v2.0 (~200 B Metadata)  +  /.anubis/* Challenge HTTP  " {
-  class: edge-flow
+# ---------- COLUMN 3: CHAOS-ANUBIS RING-0 CLUSTER (HERO) ----------
+fleet: "chaOS-anubis PVH ×N · 0 Linux · 0 Valkey" {
+  class: sub-hub
+  grid-columns: 2
+  grid-gap: 28
+
+  spoe: "SPOP v2.0 :9000\nEd25519 Cookies\nEOL <125 · CH-UA" {
+    class: svc
+    icon: ${ic}/rust.svg
+  }
+  pow: "HTTP PoW :8930\nHMAC · Tunable Diff\n64× WebCrypto" {
+    class: svc
+    icon: ${ic}/rust.svg
+  }
+  l2: "Raw L2 (0x88B5)\nVLAN · MTU 9000\n65K Replay Ring" {
+    class: svc-sm
+    icon: ${ic}/proxmox.svg
+  }
+  pmem: "ANUBPM01 NVDIMM\nShared (<10 ns)\nHot CIDR & Keys" {
+    class: svc-sm
+    icon: ${ic}/proxmox.svg
+  }
 }
 
-vm <-> sync: "  NIC1 Raw L2 0x88B5 Broadcasts  +  Host anubis-ctl pmem-write  " {
-  class: edge-flow
+# ---------- COLUMN 4: ORIGINS, TARPIT & TELEMETRY ----------
+dest: "Origins & Tarpit" {
+  class: sub-prod
+  grid-columns: 1
+  grid-gap: 18
+
+  origins: "Origin Backends\nDirect Pass-Through\nZero WS/SSE Buffer" {
+    class: svc
+    icon: ${ic}/rust.svg
+  }
+  iocaine: "Tarpit / 403 Deny\nOptional iocaine Maze\nAutomatic 403 Fallback" {
+    class: svc
+    icon: ${az}/10084-icon-service-firewalls.svg
+  }
 }
 
-sync -> outcomes: "  Zero-DB Cluster Decision -> ALLOW (0) · CHALLENGE (1) · DENY / Tarpit (2)  " {
-  class: edge-flow
+ctrl: "Ops & Telemetry" {
+  class: group
+  grid-columns: 2
+  grid-gap: 24
+
+  ctl: "anubis-ctl\npmem-write\nQEMU Proofs" {
+    class: svc-sm
+    icon: ${ic}/proxmox.svg
+  }
+  obs: "Prometheus\n/healthz · /metrics\n6.1 MiB Heap" {
+    class: svc-sm
+    icon: ${ic}/grafana.svg
+  }
 }
+
+# ---------- FLOWS ----------
+clients -> edge: "HTTPS / H3" {class: vpn}
+bots -> edge: "Scrapers" {class: risk}
+edge -> fleet: "IPv6 SPOP (~200 B)" {class: peer}
+fleet -> dest: "ALLOW / Tarpit" {class: vpn}
+ctrl -> fleet: "PVH + pmem" {class: temp}
