@@ -396,6 +396,12 @@ pub fn evaluate_policy(req: &RequestMeta<'_>, dynamic: &DynamicPolicy) -> Decisi
     {
         weight += 20;
     }
+    if is_eol_browser(req.user_agent) {
+        weight += 20;
+    }
+    if has_chromium_ch_ua_mismatch(req.user_agent, req.sec_ch_ua, req.tls_sni) {
+        weight += 20;
+    }
     if req.has_firefox_ai {
         weight += 5;
     }
@@ -509,4 +515,65 @@ pub fn contains_ascii_ci(haystack: &str, needle: &str) -> bool {
         return false;
     }
     h.windows(n.len()).any(|w| w.eq_ignore_ascii_case(n))
+}
+
+/// Parse the major version integer right after `token` (e.g. `Chrome/120.0.0.0` -> `Some(120)`).
+fn parse_ua_major(ua: &str, token: &str) -> Option<u32> {
+    let idx = ua.find(token)?;
+    let rest = &ua[idx + token.len()..];
+    let digits_len = rest.bytes().take_while(|b| b.is_ascii_digit()).count();
+    if digits_len == 0 {
+        return None;
+    }
+    rest[..digits_len].parse::<u32>().ok()
+}
+
+/// Detect long-EOL desktop browser versions heavily abused by residential-proxy scraper pools
+/// (Chrome/Edge < 125 and Firefox < 125, leaving Firefox ESR 128+ untouched).
+fn is_eol_browser(ua: &str) -> bool {
+    if let Some(m) = parse_ua_major(ua, "Chrome/")
+        && m < 125
+    {
+        return true;
+    }
+    if let Some(m) = parse_ua_major(ua, "Firefox/")
+        && m < 125
+    {
+        return true;
+    }
+    false
+}
+
+/// Real Chromium >= 100 over HTTPS (`!tls_sni.is_empty()`) always sends `Sec-Ch-Ua`
+/// matching its major version (excluding Android WebViews `; wv)`).
+fn has_chromium_ch_ua_mismatch(ua: &str, sec_ch_ua: &str, tls_sni: &str) -> bool {
+    if tls_sni.is_empty() || ua.contains("; wv)") {
+        return false;
+    }
+    let Some(major) = parse_ua_major(ua, "Chrome/") else {
+        return false;
+    };
+    if major < 100 {
+        return false;
+    }
+    let ch = sec_ch_ua.trim();
+    if ch.is_empty() {
+        return true;
+    }
+    // Check that at least one quoted `v="<num>"` entry matches `major` (within +/-1).
+    let mut found_any_v = false;
+    let mut rest = ch;
+    while let Some(pos) = rest.find("v=\"") {
+        rest = &rest[pos + 3..];
+        let digits_len = rest.bytes().take_while(|b| b.is_ascii_digit()).count();
+        if digits_len > 0
+            && let Ok(v) = rest[..digits_len].parse::<u32>()
+        {
+            found_any_v = true;
+            if major.abs_diff(v) <= 1 {
+                return false;
+            }
+        }
+    }
+    found_any_v
 }

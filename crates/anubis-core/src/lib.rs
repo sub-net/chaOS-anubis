@@ -526,6 +526,61 @@ mod tests {
             }
         );
 
+        // EOL Chrome 119 / Firefox 121 -> +20 weight -> extreme-suspicion (base+2 = 6)
+        let mut r = base;
+        r.user_agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36";
+        r.sec_ch_ua = "\"Chromium\";v=\"119\", \"Google Chrome\";v=\"119\"";
+        assert_eq!(
+            evaluate_policy(&r, &dyn_pol).action,
+            Action::Challenge {
+                algo: ChallengeAlgo::Fast,
+                difficulty: 6
+            }
+        );
+        let mut r = base;
+        r.user_agent =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:121.0) Gecko/20100101 Firefox/121.0";
+        assert_eq!(
+            evaluate_policy(&r, &dyn_pol).action,
+            Action::Challenge {
+                algo: ChallengeAlgo::Fast,
+                difficulty: 6
+            }
+        );
+
+        // Modern Chrome 147 WITH matching Sec-Ch-Ua -> normal base difficulty (4)
+        let mut r = base;
+        r.user_agent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36";
+        r.sec_ch_ua =
+            "\"Google Chrome\";v=\"147\", \"Chromium\";v=\"147\", \"Not.A/Brand\";v=\"24\"";
+        assert_eq!(
+            evaluate_policy(&r, &dyn_pol).action,
+            Action::Challenge {
+                algo: ChallengeAlgo::Fast,
+                difficulty: 4
+            }
+        );
+
+        // Modern Chrome 147 MISSING or MISMATCHED Sec-Ch-Ua over HTTPS -> extreme-suspicion (6)
+        let mut r = base;
+        r.user_agent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36";
+        r.sec_ch_ua = "";
+        assert_eq!(
+            evaluate_policy(&r, &dyn_pol).action,
+            Action::Challenge {
+                algo: ChallengeAlgo::Fast,
+                difficulty: 6
+            }
+        );
+        r.sec_ch_ua = "\"Chromium\";v=\"120\"";
+        assert_eq!(
+            evaluate_policy(&r, &dyn_pol).action,
+            Action::Challenge {
+                algo: ChallengeAlgo::Fast,
+                difficulty: 6
+            }
+        );
+
         // Custom cmdline difficulty override
         let cfg = parse_cmdline("difficulty=5 cluster=10");
         assert_eq!(cfg.difficulty, 5);
