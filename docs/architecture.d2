@@ -13,7 +13,7 @@ clients: "Browsers & Verified SEO\nHTTPS / H3 · Gated Hosts\nSearch Engine Craw
   class: ext
 }
 
-bots: "AI & Proxy Botnets\nEOL <125 · Scrapers\nSpoofed Sec-Ch-Ua" {
+bots: "AI & Proxy Botnets\nKnown AI Crawlers\nBad UA & Client Hints" {
   class: card-risk
 }
 
@@ -39,7 +39,7 @@ fleet: "chaOS-anubis PVH ×N · 0 Linux · 0 Valkey" {
   grid-columns: 2
   grid-gap: 28
 
-  spoe: "SPOP v2.0 :9000\nEd25519 Cookies\nEOL <125 · CH-UA" {
+  spoe: "SPOP v2.0 :9000\nEd25519 Cookies\nUA & Client-Hint Rules" {
     class: svc
     icon: ${ic}/rust.svg
   }
@@ -67,7 +67,7 @@ dest: "Origins & Tarpit" {
     class: svc
     icon: ${ic}/rust.svg
   }
-  iocaine: "Tarpit / 403 Deny\nOptional iocaine Maze\nAutomatic 403 Fallback" {
+  iocaine: "403 Deny / Tarpit\nOptional Tarpit Backend\nAutomatic 403 Fallback" {
     class: svc
     icon: ${az}/10084-icon-service-firewalls.svg
   }
