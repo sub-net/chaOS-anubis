@@ -121,6 +121,7 @@ impl Module for ChaosAnubisModule {
 
         let mut dynamic = DynamicPolicy {
             kroki_hosts: cfg.kroki_hosts.clone(),
+            base_difficulty: cfg.difficulty,
             ..DynamicPolicy::default()
         };
         let mut pmem_gen = 0u64;
@@ -208,7 +209,7 @@ impl Module for ChaosAnubisModule {
         let mut l2_replays_synced = 0u64;
 
         kprintln!(
-            "[anubis] READY v={} ip=[{}]:{}/{} spoe={} http={} cluster={} key={} pmem_gen={} deny_cidrs={} l2={} epoch={} boot_us={}",
+            "[anubis] READY v={} ip=[{}]:{}/{} spoe={} http={} cluster={} diff={} key={} pmem_gen={} deny_cidrs={} l2={} epoch={} boot_us={}",
             Self::VERSION,
             ipv6_str,
             cfg.spoe_port,
@@ -216,6 +217,7 @@ impl Module for ChaosAnubisModule {
             cfg.spoe_port,
             cfg.http_port,
             cfg.cluster_id,
+            cfg.difficulty,
             key_source,
             pmem_gen,
             dynamic.deny_v4.len() + dynamic.deny_v6.len(),
@@ -413,6 +415,7 @@ impl Module for ChaosAnubisModule {
                                     epoch_sec: now_epoch,
                                     pmem_gen,
                                     pmem_deny_cidrs: dynamic.deny_v4.len() + dynamic.deny_v6.len(),
+                                    base_difficulty: dynamic.effective_difficulty(),
                                     l2_attached,
                                     l2_tx_frames,
                                     l2_rx_frames,

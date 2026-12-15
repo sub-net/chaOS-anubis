@@ -63,17 +63,41 @@ pub struct RequestMeta<'a> {
     pub has_firefox_ai: bool,
 }
 
+/// Default SHA-256 PoW difficulty (leading hex zeroes, 4 = 65,536 hashes avg).
+pub const DEFAULT_POW_DIFFICULTY: u8 = 4;
+
 /// Dynamic policy overlays hot-reloaded from `virtio-pmem` / NVDIMM (zero VM restart).
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Clone)]
 pub struct DynamicPolicy {
     pub deny_v4: Vec<Cidr4>,
     pub deny_v6: Vec<Cidr6>,
     pub allow_v4: Vec<Cidr4>,
     pub allow_v6: Vec<Cidr6>,
     pub kroki_hosts: Vec<String>,
+    pub base_difficulty: u8,
+}
+
+impl Default for DynamicPolicy {
+    fn default() -> Self {
+        Self {
+            deny_v4: Vec::new(),
+            deny_v6: Vec::new(),
+            allow_v4: Vec::new(),
+            allow_v6: Vec::new(),
+            kroki_hosts: Vec::new(),
+            base_difficulty: DEFAULT_POW_DIFFICULTY,
+        }
+    }
 }
 
 impl DynamicPolicy {
+    pub fn effective_difficulty(&self) -> u8 {
+        if self.base_difficulty == 0 {
+            DEFAULT_POW_DIFFICULTY
+        } else {
+            self.base_difficulty.clamp(1, 8)
+        }
+    }
     pub fn is_allowed(&self, ip: IpAddr) -> bool {
         match ip {
             IpAddr::V4(a) => self.allow_v4.iter().any(|c| c.contains(a)),
@@ -173,6 +197,7 @@ const AI_DENY_UA_SUBSTRINGS: &[&str] = &[
     "SemrushBot-OCOB",
     "SemrushBot-SWA",
     "Sidetrade indexer bot",
+    "Sogou",
     "TikTokSpider",
     "Timpibot",
     "VelenPublicWebCrawler",
@@ -378,17 +403,27 @@ pub fn evaluate_policy(req: &RequestMeta<'_>, dynamic: &DynamicPolicy) -> Decisi
         weight += 10;
     }
 
-    // 11. Thresholds (tiered metarefresh -> SHA-256 PoW difficulty 2/4/6).
-    let (rule, algo, difficulty) = if weight <= 0 {
-        ("minimal-suspicion", ChallengeAlgo::MetaRefresh, 1)
-    } else if weight < 10 {
-        ("mild-suspicion", ChallengeAlgo::MetaRefresh, 1)
-    } else if weight < 20 {
-        ("moderate-suspicion", ChallengeAlgo::Fast, 2)
+    // 11. Thresholds: all untrusted traffic solves SHA-256 PoW (`base`, `base+1`, `base+2`).
+    let base = dynamic.effective_difficulty();
+    let (rule, algo, difficulty) = if weight < 20 {
+        let r = if weight <= 0 {
+            "default-proof-of-work"
+        } else {
+            "moderate-suspicion"
+        };
+        (r, ChallengeAlgo::Fast, base)
     } else if weight < 30 {
-        ("mild-proof-of-work", ChallengeAlgo::Fast, 4)
+        (
+            "mild-proof-of-work",
+            ChallengeAlgo::Fast,
+            base.saturating_add(1).min(8),
+        )
     } else {
-        ("extreme-suspicion", ChallengeAlgo::Fast, 6)
+        (
+            "extreme-suspicion",
+            ChallengeAlgo::Fast,
+            base.saturating_add(2).min(8),
+        )
     };
 
     Decision {

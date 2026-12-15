@@ -532,7 +532,12 @@ fn cmd_proof_single(args: &[String]) {
     );
     assert!(chal_resp.starts_with("HTTP/1.1 200 OK"));
     let token = find_header(&chal_resp, "X-Anubis-Challenge").expect("X-Anubis-Challenge header");
-    let sol = solve_pow_fast(token, 2);
+    let diff: u8 = find_header(&chal_resp, "X-Anubis-Difficulty")
+        .expect("X-Anubis-Difficulty header")
+        .parse()
+        .expect("valid difficulty");
+    assert_eq!(diff, 4, "expected default PoW difficulty 4");
+    let sol = solve_pow_fast(token, diff);
 
     let verify_req = format!(
         "GET /.anubis/verify?token={token}&nonce={sol}&redir=%2Fdocs HTTP/1.1\r\nHost: example.com\r\nUser-Agent: {ua}\r\nX-Real-IP: 198.51.100.77\r\n\r\n"
@@ -636,7 +641,12 @@ fn cmd_proof_dual_l2(args: &[String]) {
         &format!("GET / HTTP/1.1\r\nHost: example.com\r\nUser-Agent: {ua}\r\nX-Real-IP: 203.0.113.50\r\n\r\n"),
     );
     let token = find_header(&chal_resp, "X-Anubis-Challenge").expect("challenge token from VM1");
-    let sol = solve_pow_fast(token, 2);
+    let diff: u8 = find_header(&chal_resp, "X-Anubis-Difficulty")
+        .expect("X-Anubis-Difficulty header from VM1")
+        .parse()
+        .expect("valid difficulty");
+    assert_eq!(diff, 4, "expected default PoW difficulty 4");
+    let sol = solve_pow_fast(token, diff);
 
     let verify_req = format!(
         "GET /.anubis/verify?token={token}&nonce={sol}&redir=%2F HTTP/1.1\r\nHost: example.com\r\nUser-Agent: {ua}\r\nX-Real-IP: 203.0.113.50\r\n\r\n"

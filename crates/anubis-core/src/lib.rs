@@ -37,6 +37,7 @@ pub struct NodeConfig {
     pub epoch_override: Option<u64>,
     pub challenge_ttl_sec: u64,
     pub cookie_ttl_sec: u64,
+    pub difficulty: u8,
     pub kroki_hosts: Vec<String>,
 }
 
@@ -53,6 +54,7 @@ impl Default for NodeConfig {
             epoch_override: None,
             challenge_ttl_sec: DEFAULT_CHALLENGE_TTL_SEC,
             cookie_ttl_sec: DEFAULT_COOKIE_TTL_SEC,
+            difficulty: policy::DEFAULT_POW_DIFFICULTY,
             kroki_hosts: Vec::new(),
         }
     }
@@ -126,6 +128,13 @@ pub fn parse_cmdline(cmdline: &str) -> NodeConfig {
                     && t > 0
                 {
                     cfg.cookie_ttl_sec = t;
+                }
+            }
+            "difficulty" => {
+                if let Ok(d) = v.parse::<u8>()
+                    && (1..=8).contains(&d)
+                {
+                    cfg.difficulty = d;
                 }
             }
             "kroki_hosts" => {
@@ -399,7 +408,7 @@ mod tests {
             dec.action,
             Action::Challenge {
                 algo: ChallengeAlgo::Fast,
-                difficulty: 2
+                difficulty: 4
             }
         );
 
@@ -418,7 +427,7 @@ mod tests {
         assert!(
             actions
                 .iter()
-                .any(|(k, v)| k == "difficulty" && *v == TypedData::Int32(2))
+                .any(|(k, v)| k == "difficulty" && *v == TypedData::Int32(4))
         );
     }
 
@@ -481,14 +490,30 @@ mod tests {
             "bearer-auth-api-clients"
         );
 
-        // Regular browser -> weight 10 -> Fast difficulty 2
+        // Regular browser -> weight 10 -> Fast difficulty 4
         assert_eq!(
             evaluate_policy(&base, &dyn_pol).action,
             Action::Challenge {
                 algo: ChallengeAlgo::Fast,
-                difficulty: 2
+                difficulty: 4
             }
         );
+
+        // Non-browser scraper (weight 0) -> Fast difficulty 4 (no metarefresh bypass)
+        let mut r = base;
+        r.user_agent = "curl/8.5.0";
+        assert_eq!(
+            evaluate_policy(&r, &dyn_pol).action,
+            Action::Challenge {
+                algo: ChallengeAlgo::Fast,
+                difficulty: 4
+            }
+        );
+
+        // Sogou spider -> DENY
+        let mut r = base;
+        r.user_agent = "Sogou web spider/4.0(+http://www.sogou.com/docs/help/webmasters.htm#07)";
+        assert_eq!(evaluate_policy(&r, &dyn_pol).action, Action::Deny);
 
         // Browser + IE MSIE (+20) -> weight 30 -> Fast difficulty 6
         let mut r = base;
@@ -500,6 +525,10 @@ mod tests {
                 difficulty: 6
             }
         );
+
+        // Custom cmdline difficulty override
+        let cfg = parse_cmdline("difficulty=5 cluster=10");
+        assert_eq!(cfg.difficulty, 5);
     }
 
     #[test]
@@ -516,6 +545,7 @@ mod tests {
             epoch_sec: TEST_EPOCH,
             pmem_gen: 1,
             pmem_deny_cidrs: 0,
+            base_difficulty: 4,
             l2_attached: true,
             l2_tx_frames: 0,
             l2_rx_frames: 0,

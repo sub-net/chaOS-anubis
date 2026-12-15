@@ -46,6 +46,7 @@ pub struct RuntimeInfo<'a> {
     pub epoch_sec: u64,
     pub pmem_gen: u64,
     pub pmem_deny_cidrs: usize,
+    pub base_difficulty: u8,
     pub l2_attached: bool,
     pub l2_tx_frames: u64,
     pub l2_rx_frames: u64,
@@ -202,10 +203,11 @@ pub fn handle_http_request(
 
     if path == "/healthz" {
         let body = format!(
-            "{{\"status\":\"ok\",\"version\":\"{}\",\"uptime_s\":{},\"epoch\":{},\"pmem_gen\":{},\"pmem_deny_cidrs\":{},\"l2\":{},\"l2_rx\":{},\"l2_tx\":{},\"replay_active\":{}}}\n",
+            "{{\"status\":\"ok\",\"version\":\"{}\",\"uptime_s\":{},\"epoch\":{},\"difficulty\":{},\"pmem_gen\":{},\"pmem_deny_cidrs\":{},\"l2\":{},\"l2_rx\":{},\"l2_tx\":{},\"replay_active\":{}}}\n",
             info.version,
             info.uptime_sec,
             info.epoch_sec,
+            info.base_difficulty,
             info.pmem_gen,
             info.pmem_deny_cidrs,
             info.l2_attached,
@@ -309,7 +311,7 @@ pub fn handle_http_request(
             return HttpSideEffect::None;
         }
         Action::Challenge { algo, difficulty } => (algo, difficulty),
-        Action::Allow => (ChallengeAlgo::Fast, 2),
+        Action::Allow => (ChallengeAlgo::Fast, dynamic.effective_difficulty()),
     };
 
     let (_tok, token_str) = ChallengeToken::issue(
@@ -330,6 +332,7 @@ pub fn handle_http_request(
         String::from(req.target)
     };
     let redir = sanitize_redir(&redir_raw);
+    let diff_str = format!("{difficulty}");
     let html = render_challenge_html(&token_str, algo, difficulty, &redir);
     write_response(
         out,
@@ -338,6 +341,7 @@ pub fn handle_http_request(
         &[
             ("Cache-Control", "no-store, no-cache, must-revalidate"),
             ("X-Anubis-Algo", algo.as_str()),
+            ("X-Anubis-Difficulty", &diff_str),
             ("X-Anubis-Rule", decision.rule),
             ("X-Anubis-Challenge", &token_str),
         ],
@@ -500,6 +504,8 @@ chaos_anubis_pmem_generation {}\n\
 chaos_anubis_pmem_deny_cidrs {}\n\
 # TYPE chaos_anubis_replay_entries gauge\n\
 chaos_anubis_replay_entries {}\n\
+# TYPE chaos_anubis_pow_difficulty gauge\n\
+chaos_anubis_pow_difficulty {}\n\
 # TYPE chaos_anubis_uptime_seconds gauge\n\
 chaos_anubis_uptime_seconds {}\n\
 # TYPE chaos_anubis_heap_used_bytes gauge\n\
@@ -520,6 +526,7 @@ chaos_anubis_heap_used_bytes {}\n",
         info.pmem_gen,
         info.pmem_deny_cidrs,
         info.replay_active,
+        info.base_difficulty,
         info.uptime_sec,
         info.heap_used_bytes,
     )
@@ -554,13 +561,11 @@ a{{color:#27AE60}}</style></head>\
 <p class=\"muted\">Powered by chaOS-anubis Ring-0 Rust.</p>\
 <a href=\"/.anubis/honeypot/trap\" style=\"display:none\" aria-hidden=\"true\" tabindex=\"-1\">.</a>\
 </main><script>(async()=>{{const t={token:?},d={difficulty},r={redir_enc:?},enc=new TextEncoder();\
-const fb=Math.floor(d/2),od=d%2;\
-for(let n=0;;n++){{const buf=await crypto.subtle.digest('SHA-256',enc.encode(t+':'+n));\
-const b=new Uint8Array(buf);let ok=true;\
-for(let i=0;i<fb;i++){{if(b[i]!==0){{ok=false;break;}}}}\
-if(ok&&od&&((b[fb]&0xf0)!==0))ok=false;\
-if(ok){{location.replace('/.anubis/verify?token='+t+'&nonce='+n+'&redir='+r);return;}}\
-if((n&1023)===0)document.getElementById('st').textContent='Checked '+n+' nonces...';}}}})();</script></body></html>\n"
+const fb=Math.floor(d/2),od=d%2,st=document.getElementById('st'),B=64;\
+const chk=buf=>{{const b=new Uint8Array(buf);for(let i=0;i<fb;i++)if(b[i]!==0)return false;return !(od&&(b[fb]&0xf0));}};\
+for(let n=0;;n+=B){{const p=new Array(B);for(let j=0;j<B;j++)p[j]=crypto.subtle.digest('SHA-256',enc.encode(t+':'+(n+j)));\
+const res=await Promise.all(p);for(let j=0;j<B;j++)if(chk(res[j])){{location.replace('/.anubis/verify?token='+t+'&nonce='+(n+j)+'&redir='+r);return;}}\
+if((n&4095)===0)st.textContent='Checked '+n+' nonces...';}}}})();</script></body></html>\n"
         ),
     }
 }

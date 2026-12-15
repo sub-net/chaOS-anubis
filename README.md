@@ -101,6 +101,7 @@ Supported `-append` options:
 - `cluster=<u16>` (default `10`, filters raw L2 `0x88B5` frames)
 - `challenge_ttl=<sec>` (default `300`)
 - `cookie_ttl=<sec>` (default `604800`, 7 days)
+- `difficulty=<1..=8>` (default `4`, leading hex zeroes for SHA-256 PoW; tiered `base`, `base+1`, `base+2`)
 - `kroki_hosts=<host1,host2>` (optional comma-separated hosts allowing `GET /<engine>/(svg|png|jpeg|pdf|txt|base64)/...`)
 - `key=<64-hex>` (optional fallback if no pmem/NVDIMM key is attached)
 

@@ -15,7 +15,7 @@ pub const COOKIE_NAME: &str = "anubis-chaos-auth";
 const CHALLENGE_VERSION: u8 = 1;
 const COOKIE_VERSION: u8 = 1;
 
-/// Challenge algorithm matching Sub-Net `botPolicies.yaml.j2`.
+/// Challenge algorithm matching upstream Anubis policy rules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum ChallengeAlgo {
@@ -40,7 +40,7 @@ impl ChallengeAlgo {
     }
 }
 
-/// Shared cryptographic key material (32-byte Ed25519 seed from OpenBao `secret/ansible/anubis`).
+/// Shared cryptographic key material (32-byte Ed25519 seed loaded via pmem/NVDIMM or cmdline).
 #[derive(Clone)]
 pub struct KeyRing {
     signing: SigningKey,
