@@ -735,6 +735,136 @@ mod tests {
     }
 
     #[test]
+    fn challenge_script_is_balanced_and_internal_probes_stay_private() {
+        let keys = KeyRing::from_seed([0x24; 32]);
+        let ip = IpAddr::parse("198.51.100.77").unwrap();
+        let peer_ip = IpAddr::parse("2001:db8:100::1").unwrap();
+        let mut replay = ReplayRing::with_capacity(16);
+        let mut metrics = Metrics::default();
+        let info = RuntimeInfo {
+            version: "0.1.6",
+            uptime_sec: 10,
+            epoch_sec: TEST_EPOCH,
+            pmem_gen: 1,
+            pmem_deny_cidrs: 0,
+            base_difficulty: 4,
+            l2_attached: true,
+            l2_tx_frames: 0,
+            l2_rx_frames: 0,
+            l2_replays_synced: 0,
+            replay_active: 0,
+            replay_capacity: 16,
+            heap_used_bytes: 0,
+            heap_free_bytes: 0,
+        };
+
+        // 1. Challenge JS delimiters must balance (regression guard for missing `}`).
+        let req_raw = b"GET / HTTP/1.1\r\nHost: ris.or.at\r\nUser-Agent: Mozilla/5.0\r\nX-Real-IP: 198.51.100.77\r\n\r\n";
+        let HttpParseStatus::Complete(req) = parse_http_request(req_raw) else {
+            panic!("parse challenge req");
+        };
+        let mut resp = Vec::new();
+        handle_http_request(
+            &req,
+            peer_ip,
+            &keys,
+            &DynamicPolicy::default(),
+            &mut replay,
+            &mut metrics,
+            &info,
+            [3u8; 16],
+            300,
+            3600,
+            &mut resp,
+        );
+        let html = core::str::from_utf8(&resp).unwrap();
+        let script_start = html.find("<script>").expect("script tag") + "<script>".len();
+        let script_end = html[script_start..]
+            .find("</script>")
+            .expect("close script");
+        let js = &html[script_start..script_start + script_end];
+        let mut stack: Vec<u8> = Vec::new();
+        let mut quote: Option<u8> = None;
+        let mut escaped = false;
+        for &b in js.as_bytes() {
+            if let Some(q) = quote {
+                if escaped {
+                    escaped = false;
+                } else if b == b'\\' {
+                    escaped = true;
+                } else if b == q {
+                    quote = None;
+                }
+                continue;
+            }
+            match b {
+                b'\'' | b'"' => quote = Some(b),
+                b'{' | b'(' | b'[' => stack.push(b),
+                b'}' => assert_eq!(stack.pop(), Some(b'{'), "unmatched `}}` in JS: {js}"),
+                b')' => assert_eq!(stack.pop(), Some(b'('), "unmatched `)` in JS: {js}"),
+                b']' => assert_eq!(stack.pop(), Some(b'['), "unmatched `]` in JS: {js}"),
+                _ => {}
+            }
+        }
+        assert!(quote.is_none(), "unterminated string in JS");
+        assert!(stack.is_empty(), "unclosed delimiters in JS: {stack:?}");
+
+        // 2. External X-Real-IP on /healthz and /metrics must get challenged, not telemetry.
+        for path in ["/healthz", "/metrics"] {
+            let ext_raw = alloc::format!(
+                "GET {path} HTTP/1.1\r\nHost: ris.or.at\r\nUser-Agent: curl/8.0\r\nX-Real-IP: 198.51.100.77\r\n\r\n"
+            );
+            let HttpParseStatus::Complete(ext_req) = parse_http_request(ext_raw.as_bytes()) else {
+                panic!("parse ext {path}");
+            };
+            let mut ext_resp = Vec::new();
+            handle_http_request(
+                &ext_req,
+                peer_ip,
+                &keys,
+                &DynamicPolicy::default(),
+                &mut replay,
+                &mut metrics,
+                &info,
+                [4u8; 16],
+                300,
+                3600,
+                &mut ext_resp,
+            );
+            let ext_s = core::str::from_utf8(&ext_resp).unwrap();
+            assert!(
+                ext_s.contains("X-Anubis-Challenge:"),
+                "external {path} leaked telemetry: {ext_s}"
+            );
+
+            // Direct internal probe (no X-Real-IP) still serves telemetry.
+            let int_raw = alloc::format!("GET {path} HTTP/1.1\r\nHost: example.com\r\n\r\n");
+            let HttpParseStatus::Complete(int_req) = parse_http_request(int_raw.as_bytes()) else {
+                panic!("parse int {path}");
+            };
+            let mut int_resp = Vec::new();
+            handle_http_request(
+                &int_req,
+                ip,
+                &keys,
+                &DynamicPolicy::default(),
+                &mut replay,
+                &mut metrics,
+                &info,
+                [5u8; 16],
+                300,
+                3600,
+                &mut int_resp,
+            );
+            let int_s = core::str::from_utf8(&int_resp).unwrap();
+            assert!(
+                int_s.starts_with("HTTP/1.1 200 OK") && !int_s.contains("X-Anubis-Challenge:"),
+                "direct {path} failed: {int_s}"
+            );
+        }
+    }
+
+    #[test]
     fn pmem_double_buffer_snapshot_roundtrip() {
         let mut mem = alloc::vec![0u8; 256 * 1024];
         let Cidr::V4(ban) = Cidr::parse("203.0.113.0/24").unwrap() else {

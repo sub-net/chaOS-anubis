@@ -19,7 +19,7 @@ use crate::crypto::{
     extract_pass_cookie, verify_pow_fast,
 };
 use crate::net_types::IpAddr;
-use crate::policy::{Action, DynamicPolicy, RequestMeta, evaluate_policy};
+use crate::policy::{Action, DynamicPolicy, RequestMeta, evaluate_policy, is_loopback_trusted};
 use crate::replay::ReplayRing;
 
 pub const DEFAULT_CHALLENGE_TTL_SEC: u64 = 300;
@@ -198,6 +198,8 @@ pub fn handle_http_request(
     metrics.http_requests_total = metrics.http_requests_total.saturating_add(1);
     let (path, query) = req.target.split_once('?').unwrap_or((req.target, ""));
     let client_ip = IpAddr::parse(req.x_real_ip).unwrap_or(peer_ip);
+    let is_internal_probe =
+        req.x_real_ip.is_empty() || is_loopback_trusted(client_ip) || dynamic.is_allowed(client_ip);
 
     if path == "/robots.txt" {
         write_response(
@@ -210,7 +212,7 @@ pub fn handle_http_request(
         return HttpSideEffect::None;
     }
 
-    if path == "/healthz" {
+    if path == "/healthz" && is_internal_probe {
         let body = format!(
             "{{\"status\":\"ok\",\"version\":\"{}\",\"uptime_s\":{},\"epoch\":{},\"difficulty\":{},\"pmem_gen\":{},\"pmem_deny_cidrs\":{},\"l2\":{},\"l2_rx\":{},\"l2_tx\":{},\"replay_active\":{}}}\n",
             info.version,
@@ -234,7 +236,7 @@ pub fn handle_http_request(
         return HttpSideEffect::None;
     }
 
-    if path == "/metrics" {
+    if path == "/metrics" && is_internal_probe {
         let body = render_prometheus_metrics(metrics, info);
         write_response(
             out,
@@ -693,7 +695,7 @@ document.getElementById('st').textContent='Proof accepted. Redirecting now…';\
 br.style.width='100%';nc.textContent='Solved nonce #'+(n+j).toLocaleString();tm.textContent=ms+' ms';\
 setTimeout(()=>location.replace('/.anubis/verify?token='+t+'&nonce='+(n+j)+'&redir='+r),140);return;}}\
 if((n&4095)===0){{br.style.width=Math.min(94,Math.max(10,Math.round(n/exp*72)))+'%';\
-nc.textContent='Checked '+n.toLocaleString()+' nonces';tm.textContent=((performance.now()-t0)/1000).toFixed(1)+' s';}}}})();</script></body></html>\n"
+nc.textContent='Checked '+n.toLocaleString()+' nonces';tm.textContent=((performance.now()-t0)/1000).toFixed(1)+' s';}}}}}})();</script></body></html>\n"
         ),
     }
 }
