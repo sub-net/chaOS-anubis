@@ -1,6 +1,6 @@
 # chaOS-anubis
 
-Ring-0 `#![no_std]` Rust PVH unikernel anti-bot proof-of-work gate built on [chaOS](https://github.com/sub-net/chaOS), designed to sit behind HAProxy via SPOP v2.0 (SPOE) with zero Linux kernel, zero libc, and zero external Redis/Valkey cluster.
+Ring-0 `#![no_std]` Rust PVH unikernel anti-bot proof-of-work gate built on [chaOS](https://git.exil.es/chaos/chaOS), designed to sit behind HAProxy via SPOP v2.0 (SPOE) with zero Linux kernel, zero libc, and zero external Redis/Valkey cluster.
 
 ![chaOS-anubis Architecture](docs/architecture.svg)
 
