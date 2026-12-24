@@ -401,7 +401,6 @@ pub fn handle_http_request(
             ("X-Anubis-Algo", algo.as_str()),
             ("X-Anubis-Difficulty", &diff_str),
             ("X-Anubis-Rule", decision.rule),
-            ("X-Anubis-Challenge", &token_str),
         ],
         html.as_bytes(),
     );
@@ -682,17 +681,20 @@ fn render_challenge_html(token: &str, algo: ChallengeAlgo, difficulty: u8, redir
 <a href=\"/.anubis/honeypot/trap\" style=\"display:none\" aria-hidden=\"true\" tabindex=\"-1\">.</a>\
 </main><script>(async()=>{{const t={token:?},d={difficulty},r={redir_enc:?},enc=new TextEncoder();\
 const fb=Math.floor(d/2),od=d%2,B=64,exp=Math.pow(16,d),t0=performance.now();\
-const br=document.getElementById('br'),nc=document.getElementById('nc'),tm=document.getElementById('tm');\
+const br=document.getElementById('br'),nc=document.getElementById('nc'),tm=document.getElementById('tm'),ms=document.getElementById('ms');\
+if(navigator.webdriver===true){{location.replace('/.anubis/honeypot/trap');return;}}\
 const chk=buf=>{{const b=new Uint8Array(buf);for(let i=0;i<fb;i++)if(b[i]!==0)return false;return !(od&&(b[fb]&0xf0));}};\
 for(let n=0;;n+=B){{const p=new Array(B);for(let j=0;j<B;j++)p[j]=crypto.subtle.digest('SHA-256',enc.encode(t+':'+(n+j)));\
 const res=await Promise.all(p);for(let j=0;j<B;j++)if(chk(res[j])){{\
-const ms=Math.round(performance.now()-t0);\
-document.getElementById('ms').src='/.anubis/mascot-ok.webp';\
+const imgOk=await new Promise(ok=>{{if(ms.complete)return ok(ms.naturalWidth>0);ms.onload=()=>ok(ms.naturalWidth>0);ms.onerror=()=>ok(false);setTimeout(()=>ok(ms.naturalWidth>0),2500);}});\
+if(!imgOk){{location.replace('/.anubis/honeypot/trap');return;}}\
+const msElapsed=Math.round(performance.now()-t0);\
+ms.src='/.anubis/mascot-ok.webp';\
 document.getElementById('kk').innerHTML='chaOS-anubis · <span class=\"caps\">Verified</span>';\
 document.getElementById('bg').textContent='PASS';\
 document.getElementById('hd').textContent='Verification complete';\
 document.getElementById('st').textContent='Proof accepted. Redirecting now…';\
-br.style.width='100%';nc.textContent='Solved nonce #'+(n+j).toLocaleString();tm.textContent=ms+' ms';\
+br.style.width='100%';nc.textContent='Solved nonce #'+(n+j).toLocaleString();tm.textContent=msElapsed+' ms';\
 setTimeout(()=>location.replace('/.anubis/verify?token='+t+'&nonce='+(n+j)+'&redir='+r),140);return;}}\
 if((n&4095)===0){{br.style.width=Math.min(94,Math.max(10,Math.round(n/exp*72)))+'%';\
 nc.textContent='Checked '+n.toLocaleString()+' nonces';tm.textContent=((performance.now()-t0)/1000).toFixed(1)+' s';}}}}}})();</script></body></html>\n"

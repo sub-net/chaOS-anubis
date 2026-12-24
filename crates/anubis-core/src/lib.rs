@@ -39,6 +39,7 @@ pub struct NodeConfig {
     pub cookie_ttl_sec: u64,
     pub difficulty: u8,
     pub kroki_hosts: Vec<String>,
+    pub api_bearer_hosts: Vec<String>,
 }
 
 impl Default for NodeConfig {
@@ -56,6 +57,7 @@ impl Default for NodeConfig {
             cookie_ttl_sec: DEFAULT_COOKIE_TTL_SEC,
             difficulty: policy::DEFAULT_POW_DIFFICULTY,
             kroki_hosts: Vec::new(),
+            api_bearer_hosts: Vec::new(),
         }
     }
 }
@@ -142,6 +144,14 @@ pub fn parse_cmdline(cmdline: &str) -> NodeConfig {
                     let h = h.trim();
                     if !h.is_empty() {
                         cfg.kroki_hosts.push(String::from(h));
+                    }
+                }
+            }
+            "api_bearer_hosts" => {
+                for h in v.split(',') {
+                    let h = h.trim();
+                    if !h.is_empty() {
+                        cfg.api_bearer_hosts.push(String::from(h));
                     }
                 }
             }
@@ -439,6 +449,7 @@ mod tests {
             32,
         ));
         dyn_pol.kroki_hosts.push(String::from("kroki.example.com"));
+        dyn_pol.api_bearer_hosts.push(String::from("example.com"));
         let base = RequestMeta {
             src_ip: IpAddr::V4([198, 51, 100, 10]),
             host: "example.com",
@@ -481,7 +492,7 @@ mod tests {
         r.path = "/mermaid/svg/eNpL";
         assert_eq!(evaluate_policy(&r, &dyn_pol).rule, "kroki-get-renders");
 
-        // Bearer API -> ALLOW
+        // Bearer API -> ALLOW only on configured api_bearer_hosts
         let mut r = base;
         r.path = "/api/v1/search";
         r.has_bearer = true;
@@ -489,6 +500,12 @@ mod tests {
             evaluate_policy(&r, &dyn_pol).rule,
             "bearer-auth-api-clients"
         );
+        r.host = "other.example.com";
+        r.tls_sni = "other.example.com";
+        assert!(matches!(
+            evaluate_policy(&r, &dyn_pol).action,
+            Action::Challenge { .. }
+        ));
 
         // Regular browser -> weight 10 -> Fast difficulty 4
         assert_eq!(
@@ -548,7 +565,20 @@ mod tests {
             }
         );
 
-        // Modern Chrome 147 WITH matching Sec-Ch-Ua -> normal base difficulty (4)
+        // Modern Windows Chrome 147 WITH matching Sec-Ch-Ua -> normal base difficulty (4)
+        let mut r = base;
+        r.user_agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36";
+        r.sec_ch_ua =
+            "\"Google Chrome\";v=\"147\", \"Chromium\";v=\"147\", \"Not.A/Brand\";v=\"24\"";
+        assert_eq!(
+            evaluate_policy(&r, &dyn_pol).action,
+            Action::Challenge {
+                algo: ChallengeAlgo::Fast,
+                difficulty: 4
+            }
+        );
+
+        // Modern Linux Chrome 147 WITH matching Sec-Ch-Ua -> mild-proof-of-work (base+1 = 5)
         let mut r = base;
         r.user_agent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36";
         r.sec_ch_ua =
@@ -557,7 +587,7 @@ mod tests {
             evaluate_policy(&r, &dyn_pol).action,
             Action::Challenge {
                 algo: ChallengeAlgo::Fast,
-                difficulty: 4
+                difficulty: 5
             }
         );
 
@@ -833,8 +863,8 @@ mod tests {
             );
             let ext_s = core::str::from_utf8(&ext_resp).unwrap();
             assert!(
-                ext_s.contains("X-Anubis-Challenge:"),
-                "external {path} leaked telemetry: {ext_s}"
+                ext_s.contains("X-Anubis-Algo:") && !ext_s.contains("X-Anubis-Challenge:"),
+                "external {path} leaked telemetry or token header: {ext_s}"
             );
 
             // Direct internal probe (no X-Real-IP) still serves telemetry.
@@ -858,7 +888,7 @@ mod tests {
             );
             let int_s = core::str::from_utf8(&int_resp).unwrap();
             assert!(
-                int_s.starts_with("HTTP/1.1 200 OK") && !int_s.contains("X-Anubis-Challenge:"),
+                int_s.starts_with("HTTP/1.1 200 OK") && !int_s.contains("X-Anubis-Algo:"),
                 "direct {path} failed: {int_s}"
             );
         }

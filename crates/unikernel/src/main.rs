@@ -121,6 +121,7 @@ impl Module for ChaosAnubisModule {
 
         let mut dynamic = DynamicPolicy {
             kroki_hosts: cfg.kroki_hosts.clone(),
+            api_bearer_hosts: cfg.api_bearer_hosts.clone(),
             base_difficulty: cfg.difficulty,
             ..DynamicPolicy::default()
         };

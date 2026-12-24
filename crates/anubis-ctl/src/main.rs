@@ -294,6 +294,13 @@ fn find_header<'a>(resp: &'a str, name: &str) -> Option<&'a str> {
     None
 }
 
+fn extract_challenge_token(resp: &str) -> Option<&str> {
+    let body = resp.split_once("\r\n\r\n")?.1;
+    let rest = body.split_once("const t=\"")?.1;
+    let end = rest.find('"')?;
+    Some(&rest[..end])
+}
+
 fn spoe_action_int(actions: &[(String, TypedData)]) -> i32 {
     for (k, v) in actions {
         if k == "action"
@@ -531,7 +538,11 @@ fn cmd_proof_single(args: &[String]) {
         &format!("GET /docs HTTP/1.1\r\nHost: example.com\r\nUser-Agent: {ua}\r\nX-Real-IP: 198.51.100.77\r\n\r\n"),
     );
     assert!(chal_resp.starts_with("HTTP/1.1 200 OK"));
-    let token = find_header(&chal_resp, "X-Anubis-Challenge").expect("X-Anubis-Challenge header");
+    assert!(
+        find_header(&chal_resp, "X-Anubis-Challenge").is_none(),
+        "challenge token must not be exposed in response header"
+    );
+    let token = extract_challenge_token(&chal_resp).expect("challenge token in HTML");
     let diff: u8 = find_header(&chal_resp, "X-Anubis-Difficulty")
         .expect("X-Anubis-Difficulty header")
         .parse()
@@ -640,7 +651,7 @@ fn cmd_proof_dual_l2(args: &[String]) {
         http_port,
         &format!("GET / HTTP/1.1\r\nHost: example.com\r\nUser-Agent: {ua}\r\nX-Real-IP: 203.0.113.50\r\n\r\n"),
     );
-    let token = find_header(&chal_resp, "X-Anubis-Challenge").expect("challenge token from VM1");
+    let token = extract_challenge_token(&chal_resp).expect("challenge token from VM1");
     let diff: u8 = find_header(&chal_resp, "X-Anubis-Difficulty")
         .expect("X-Anubis-Difficulty header from VM1")
         .parse()

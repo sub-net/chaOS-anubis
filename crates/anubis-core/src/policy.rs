@@ -74,6 +74,7 @@ pub struct DynamicPolicy {
     pub allow_v4: Vec<Cidr4>,
     pub allow_v6: Vec<Cidr6>,
     pub kroki_hosts: Vec<String>,
+    pub api_bearer_hosts: Vec<String>,
     pub base_difficulty: u8,
 }
 
@@ -85,6 +86,7 @@ impl Default for DynamicPolicy {
             allow_v4: Vec::new(),
             allow_v6: Vec::new(),
             kroki_hosts: Vec::new(),
+            api_bearer_hosts: Vec::new(),
             base_difficulty: DEFAULT_POW_DIFFICULTY,
         }
     }
@@ -364,7 +366,13 @@ pub fn evaluate_policy(req: &RequestMeta<'_>, dynamic: &DynamicPolicy) -> Decisi
             weight: 0,
         };
     }
-    if req.has_bearer && path_clean.starts_with("/api/") {
+    if req.has_bearer
+        && path_clean.starts_with("/api/")
+        && dynamic
+            .api_bearer_hosts
+            .iter()
+            .any(|h| h.eq_ignore_ascii_case(host_only))
+    {
         return Decision {
             action: Action::Allow,
             rule: "bearer-auth-api-clients",
@@ -394,6 +402,9 @@ pub fn evaluate_policy(req: &RequestMeta<'_>, dynamic: &DynamicPolicy) -> Decisi
     }
     if has_chromium_ch_ua_mismatch(req.user_agent, req.sec_ch_ua, req.tls_sni) {
         weight += 20;
+    }
+    if is_linux_chrome(req.user_agent) {
+        weight += 10;
     }
     if req.has_firefox_ai {
         weight += 5;
@@ -535,6 +546,13 @@ fn is_eol_browser(ua: &str) -> bool {
         return true;
     }
     false
+}
+
+/// Detect desktop Linux Chromium/Chrome UAs heavily used by headless scraper pools.
+/// Adds +10 weight (bumping `base` to `base+1`) without tripping `extreme-suspicion`
+/// on legitimate Linux Chrome users whose `Sec-Ch-Ua` and version are current.
+fn is_linux_chrome(ua: &str) -> bool {
+    ua.contains("X11; Linux") && ua.contains("Chrome/")
 }
 
 /// Real Chromium >= 100 over HTTPS (`!tls_sni.is_empty()`) always sends `Sec-Ch-Ua`

@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "anubis-core"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "ed25519-dalek",
  "hmac",
@@ -14,7 +14,7 @@ dependencies = [
 
 [[package]]
 name = "anubis-ctl"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "anubis-core",
  "smoltcp",
@@ -50,7 +50,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 [[package]]
 name = "chaos"
 version = "0.1.0"
-source = "git+https://github.com/sub-net/chaOS#dd8602b56976cff698b4fd381d09e77602d5ac06"
+source = "git+https://github.com/sub-net/chaOS#78534e080311228c097d4724d024737d1fb113d5"
 dependencies = [
  "chaos-crc32",
  "chaos-dma",
@@ -62,7 +62,7 @@ dependencies = [
 
 [[package]]
 name = "chaos-anubis"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "anubis-core",
  "chaos",
@@ -71,17 +71,17 @@ dependencies = [
 [[package]]
 name = "chaos-crc32"
 version = "0.1.0"
-source = "git+https://github.com/sub-net/chaOS#dd8602b56976cff698b4fd381d09e77602d5ac06"
+source = "git+https://github.com/sub-net/chaOS#78534e080311228c097d4724d024737d1fb113d5"
 
 [[package]]
 name = "chaos-dma"
 version = "0.1.0"
-source = "git+https://github.com/sub-net/chaOS#dd8602b56976cff698b4fd381d09e77602d5ac06"
+source = "git+https://github.com/sub-net/chaOS#78534e080311228c097d4724d024737d1fb113d5"
 
 [[package]]
 name = "chaos-pci"
 version = "0.1.0"
-source = "git+https://github.com/sub-net/chaOS#dd8602b56976cff698b4fd381d09e77602d5ac06"
+source = "git+https://github.com/sub-net/chaOS#78534e080311228c097d4724d024737d1fb113d5"
 
 [[package]]
 name = "cpufeatures"
@@ -246,9 +246,9 @@ dependencies = [
 
 [[package]]
 name = "libc"
-version = "0.2.191"
+version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "linked_list_allocator"
