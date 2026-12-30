@@ -14,8 +14,7 @@ default-members = [
 [workspace.package]
 version = "0.1.7"
 edition = "2024"
-license = "MIT"
-
+license-file = "LICENSE"
 [workspace.dependencies]
 anubis-core = { path = "crates/anubis-core" }
 chaos = { git = "https://github.com/sub-net/chaOS", default-features = false, features = ["serial", "acpi", "alloc", "time", "rng", "idt", "nvdimm", "pci", "dma", "ipv6", "l2-fabric", "virtio-pmem"] }

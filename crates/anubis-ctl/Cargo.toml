@@ -2,7 +2,7 @@
 name = "anubis-ctl"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license-file.workspace = true
 description = "Host control CLI & live QEMU IPv6 SPOE/HTTP proof harness for chaOS-anubis"
 
 [dependencies]

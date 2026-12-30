@@ -2,7 +2,7 @@
 name = "chaos-anubis"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license-file.workspace = true
 description = "chaOS Ring-0 PVH unikernel anti-bot gate: HAProxy SPOE v2.0 + stateless Ed25519/HMAC PoW + VLAN 3120 0x88B5 replay sync + virtio-pmem hot policy feed"
 
 [[bin]]
