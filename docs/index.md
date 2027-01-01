@@ -52,3 +52,5 @@ KEY_HEX="$(openssl rand -hex 32)"
 ## HAProxy Configuration Note
 
 Always use `req.fhdr(user-agent)`, `req.fhdr(cookie)`, and `req.fhdr(sec-ch-ua)` in `spoe-anubis.conf`. HAProxy's `req.hdr()` splits on commas (such as inside `(KHTML, like Gecko)`), truncating browser User-Agents. Start in shadow mode first (`txn.anubis_shadow`) before enabling enforcement.
+
+See [Anubis Protocol](/chaos/anubis-protocol) for SPOP v2.0 frames, `ANUBPM01` pmem layout, `0x88B5` replay messages, and metrics.
